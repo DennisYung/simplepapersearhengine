@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>学术论文推荐系统</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .tag-input {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        input, button {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        input {
+            flex: 1;
+            min-width: 200px;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .paper {
+            background: #fafafa;
+            margin: 15px 0;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+        }
+        .paper h3 {
+            margin: 0 0 10px 0;
+            color: #2c3e50;
+        }
+        .paper .authors {
+            color: #7f8c8d;
+            font-style: italic;
+            margin-bottom: 10px;
+        }
+        .paper .abstract {
+            color: #34495e;
+            line-height: 1.6;
+            margin-bottom: 10px;
+        }
+        .paper .meta {
+            display: flex;
+            justify-content: space-between;
+            color: #95a5a6;
+            font-size: 14px;
+        }
+        .paper .score {
+            background: #e74c3c;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-weight: bold;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 学术论文推荐系统</h1>
+        
+        <div class="tag-input">
+            <input type="text" id="tagsInput" placeholder="输入标签，用逗号分隔 (例如: cs.AI, cs.LG, cs.CV)" value="cs.AI, cs.LG">
+            <button onclick="fetchRecommendations()">获取推荐</button>
+        </div>
+
+        <div id="results"></div>
+    </div>
+
+    <script>
+        async function fetchRecommendations() {
+            const tagsInput = document.getElementById('tagsInput').value;
+            const tags = tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag);
+            
+            if (tags.length === 0) {
+                alert('请输入至少一个标签');
+                return;
+            }
+
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<div class="loading">正在获取推荐论文...</div>';
+
+            try {
+                console.log('发送请求到:', 'http://localhost:8000/papers/recommend');
+                console.log('请求标签:', tags);
+                
+                const response = await fetch('http://localhost:8000/papers/recommend', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        tags: tags,
+                        max_results: 10
+                    })
+                });
+
+                console.log('响应状态:', response.status);
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('响应错误:', errorText);
+                    throw new Error(`网络请求失败: ${response.status} - ${errorText}`);
+                }
+
+                const papers = await response.json();
+                console.log('收到论文数据:', papers.length, '篇');
+                displayPapers(papers);
+            } catch (error) {
+                console.error('请求错误:', error);
+                resultsDiv.innerHTML = `
+                    <div style="color: #e74c3c; text-align: center; padding: 20px;">
+                        <h3>错误: ${error.message}</h3>
+                        <p>请确保后端服务器正在运行 (http://localhost:8000)</p>
+                        <p>打开浏览器开发者工具查看详细错误信息</p>
+                    </div>
+                `;
+            }
+        }
+
+        function displayPapers(papers) {
+            const resultsDiv = document.getElementById('results');
+            
+            if (papers.length === 0) {
+                resultsDiv.innerHTML = '<div class="loading">未找到相关论文</div>';
+                return;
+            }
+
+            resultsDiv.innerHTML = papers.map(paper => `
+                <div class="paper">
+                    <h3><a href="${paper.url}" target="_blank">${paper.title}</a></h3>
+                    <div class="authors">作者: ${paper.authors.join(', ')}</div>
+                    <div class="abstract">${paper.abstract}</div>
+                    <div class="meta">
+                        <span>标签: ${paper.tags.join(', ')}</span>
+                        <span>发布日期: ${paper.published_date}</span>
+                        <span class="score">相关度: ${(paper.final_score * 100).toFixed(1)}%</span>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 页面加载时自动获取推荐
+        window.onload = fetchRecommendations;
+    </script>
+</body>
+</html>
